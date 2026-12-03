@@ -195,6 +195,38 @@ test('a period begins from the previous period ending snapshot', function () {
     expect($service->balanceFor($supplierItem->id, $february->id)['total_cost'])->toBe(500.0);
 });
 
+test('a period with an open predecessor and no snapshot begins from its live balance', function () {
+    $supplierItem = SupplierItem::factory()->create(['price' => 100, 'effective_date' => '2026-01-01']);
+    $profile = Profile::factory()->create();
+
+    $january = Period::factory()->create(['year' => 2026, 'month' => 1]);
+    $february = Period::factory()->create(['year' => 2026, 'month' => 2]);
+
+    Transaction::factory()->create([
+        'period_id' => $january->id,
+        'supplier_item_id' => $supplierItem->id,
+        'type' => 'received',
+        'quantity' => 10,
+        'total_cost' => 1000,
+        'transaction_date' => '2026-01-05',
+        'profile_id' => $profile->id,
+    ]);
+    Transaction::factory()->create([
+        'period_id' => $january->id,
+        'supplier_item_id' => $supplierItem->id,
+        'type' => 'consumption',
+        'quantity' => 3,
+        'total_cost' => 300,
+        'transaction_date' => '2026-01-06',
+        'profile_id' => $profile->id,
+    ]);
+
+    $service = new BalanceService;
+
+    expect($service->beginningBalanceFor($supplierItem->id, $february->id)['quantity'])->toBe(7.0);
+    expect($service->beginningBalanceFor($supplierItem->id, $february->id)['total_cost'])->toBe(700.0);
+});
+
 test('a period with no preceding snapshot begins at zero', function () {
     $supplierItem = SupplierItem::factory()->create(['price' => 100, 'effective_date' => '2026-01-01']);
     $period = Period::factory()->create(['year' => 2026, 'month' => 3]);
