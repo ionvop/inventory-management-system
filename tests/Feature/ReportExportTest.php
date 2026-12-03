@@ -203,6 +203,39 @@ test('the exported sheet includes the remarks block and prepared-by name', funct
     expect($sheet->getCell('Q12')->getValue())->toBe('Received by:');
 });
 
+test('the exported sheet resolves the name of a deleted closing profile', function () {
+    $closer = Profile::factory()->supervisor()->create(['name' => 'Jane Supervisor']);
+    $active = Profile::factory()->supervisor()->create();
+    $period = Period::factory()->create([
+        'year' => 2026,
+        'month' => 7,
+        'status' => 'closed',
+        'closed_at' => now(),
+        'closed_by' => $closer->id,
+    ]);
+    $supplierItem = exportSupplierItem();
+
+    // A closed period lists the items in its frozen snapshot (FR-7.4).
+    PeriodBalance::factory()->create([
+        'period_id' => $period->id,
+        'supplier_item_id' => $supplierItem->id,
+        'beginning_quantity' => 0,
+        'beginning_cost' => 0,
+        'ending_quantity' => 0,
+        'ending_cost' => 0,
+    ]);
+
+    exportMovement($period, $supplierItem, $closer, 'write_off', 2, 200, [
+        'remark' => 'Expired stock',
+    ]);
+
+    $closer->delete();
+
+    $sheet = exportWorkbook($active, $period)->getActiveSheet();
+
+    expect($sheet->getCell('L12')->getValue())->toBe('Prepared by: Jane Supervisor');
+});
+
 test('the exported sheet uses landscape Folio page setup', function () {
     $supervisor = Profile::factory()->supervisor()->create();
     $period = Period::factory()->create(['year' => 2026, 'month' => 7]);
