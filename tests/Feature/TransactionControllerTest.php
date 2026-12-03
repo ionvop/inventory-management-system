@@ -26,6 +26,25 @@ function activeSupplierItem(array $attributes = []): SupplierItem
     ], $attributes));
 }
 
+/**
+ * Record a movement in the current open period for a supplier item.
+ */
+function transactionInCurrentPeriod(SupplierItem $supplierItem, Profile $profile, string $type, float $quantity): Transaction
+{
+    $period = Period::factory()->create();
+
+    return Transaction::factory()->create([
+        'period_id' => $period->id,
+        'supplier_item_id' => $supplierItem->id,
+        'type' => $type,
+        'quantity' => $quantity,
+        'unit_cost' => 100,
+        'total_cost' => $quantity * 100,
+        'transaction_date' => now()->toDateString(),
+        'profile_id' => $profile->id,
+    ]);
+}
+
 test('a staff profile can view the transaction screen', function () {
     $staff = Profile::factory()->create();
     $supplierItem = activeSupplierItem();
@@ -332,6 +351,68 @@ test('the balance reflects recorded movements', function () {
     $response->assertInertia(fn ($page) => $page
         ->where('supplierItems.0.balance.quantity', 12)
         ->where('supplierItems.0.balance.total_cost', 1200));
+});
+
+test('a transacted item at or below the low-stock threshold is flagged', function () {
+    $staff = Profile::factory()->create();
+    $supplierItem = activeSupplierItem();
+    transactionInCurrentPeriod($supplierItem, $staff, 'received', 5);
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('transactions.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('supplierItems.0.balance.quantity', 5)
+            ->where('supplierItems.0.is_low_stock', true));
+});
+
+test('an item above the low-stock threshold is not flagged', function () {
+    $staff = Profile::factory()->create();
+    $supplierItem = activeSupplierItem();
+    transactionInCurrentPeriod($supplierItem, $staff, 'received', 100);
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('transactions.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('supplierItems.0.balance.quantity', 100)
+            ->where('supplierItems.0.is_low_stock', false));
+});
+
+test('a negative balance is not flagged as low stock', function () {
+    $staff = Profile::factory()->create();
+    $supplierItem = activeSupplierItem();
+    transactionInCurrentPeriod($supplierItem, $staff, 'consumption', 5);
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('transactions.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('supplierItems.0.balance.quantity', -5)
+            ->where('supplierItems.0.is_low_stock', false));
+});
+
+test('a never-stocked item is not flagged as low stock', function () {
+    $staff = Profile::factory()->create();
+    activeSupplierItem();
+    Period::factory()->create();
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('transactions.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('supplierItems.0.balance.quantity', 0)
+            ->where('supplierItems.0.is_low_stock', false));
+});
+
+test('the low-stock flag honours a configured threshold override', function () {
+    config()->set('inventory.low_stock_threshold', 3);
+
+    $staff = Profile::factory()->create();
+    $supplierItem = activeSupplierItem();
+    transactionInCurrentPeriod($supplierItem, $staff, 'received', 5);
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('transactions.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('supplierItems.0.balance.quantity', 5)
+            ->where('supplierItems.0.is_low_stock', false));
 });
 
 test('transactions cannot be edited or deleted', function () {
