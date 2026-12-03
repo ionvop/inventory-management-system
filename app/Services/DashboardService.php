@@ -166,6 +166,7 @@ class DashboardService
      *
      * Only items that have been transacted at least once are considered, so a
      * newly added catalog entry that has never been stocked is not flagged.
+     * Negative balances are excluded because they have their own alert.
      */
     protected function lowStockItems(?Period $period): int
     {
@@ -182,7 +183,7 @@ class DashboardService
             ->filter(function (SupplierItem $supplierItem) use ($period, $threshold): bool {
                 $balance = $this->balances->balanceFor($supplierItem->id, $period->id);
 
-                return $balance['quantity'] <= $threshold;
+                return $balance['quantity'] >= 0 && $balance['quantity'] <= $threshold;
             })
             ->count();
     }
