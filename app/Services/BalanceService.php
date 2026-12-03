@@ -82,9 +82,10 @@ class BalanceService
     /**
      * The beginning balance carried forward into a period (FR-6.2c).
      *
-     * This is the previous period's ending snapshot for the supplier item. A
-     * period with no preceding snapshot starts from zero, so the first live
-     * period behaves exactly as before.
+     * This is the previous period's ending snapshot for the supplier item. If
+     * that period has no snapshot (for example, it was reopened and its frozen
+     * figures were invalidated), its ending balance is derived live from its
+     * transactions. A period with no predecessor starts from zero.
      *
      * @return array{quantity: float, total_cost: float}
      */
@@ -107,14 +108,19 @@ class BalanceService
             ->where('supplier_item_id', $supplierItemId)
             ->first();
 
-        if (! $snapshot instanceof PeriodBalance) {
-            return ['quantity' => 0.0, 'total_cost' => 0.0];
+        if ($snapshot instanceof PeriodBalance) {
+            return [
+                'quantity' => round((float) $snapshot->ending_quantity, 2),
+                'total_cost' => round((float) $snapshot->ending_cost, 2),
+            ];
         }
 
-        return [
-            'quantity' => round((float) $snapshot->ending_quantity, 2),
-            'total_cost' => round((float) $snapshot->ending_cost, 2),
-        ];
+        // No snapshot means the previous period is open (for example, it was
+        // reopened and its frozen figures were invalidated). Derive its
+        // ending balance live so corrections carry forward immediately.
+        // balanceFor() walks further back through beginningBalanceFor() when
+        // needed; previous() is strictly ordered, so this always terminates.
+        return $this->balanceFor($supplierItemId, $previous->id);
     }
 
     /**
