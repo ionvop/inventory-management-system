@@ -32,9 +32,11 @@ Fix: `resetAll()` now deletes with `whereIn('key', array_keys(static::DEFINITION
 
 Fix: `RECORD_TYPES` and `RECORD_TYPE_LABELS` now include `Ward` and `Bid`, mapped to `App\Models\Ward` and `App\Models\Bid` (identity labels). The dropdown is generated from these constants, so no frontend change was needed. The `filterOptions.recordTypes` count assertion in `AuditLogControllerTest.php` was bumped from 8 to 10, and a regression test verifies that filtering by `Ward` and `Bid` returns only the matching audit rows.
 
-**4. Low-stock alert double-counts negative balances**
+**4. Low-stock alert double-counts negative balances — FIXED 2026-12-03**
 
 `app/Services/DashboardService.php::lowStockItems()` filters on `$balance['quantity'] <= $threshold` with no lower bound. `TransactionController::index()` uses `>= 0 && <= $threshold`. So an item with a negative balance is reported under both `negative_balances` and `low_stock_items` on the dashboard, while the Transactions page doesn't call it low stock. Align the two predicates.
+
+Fix: `lowStockItems()` now requires `$balance['quantity'] >= 0` as well as `<= $threshold`, matching `TransactionController::index()` exactly. The existing `active()` + `whereHas('transactions')` guards and the effective threshold were already aligned, so no other logic changed; a zero balance is still low stock, and only strictly negative balances are excluded because they have their own alert. A regression test in `DashboardControllerTest.php` creates one negative-balance item and one genuine low-stock item and asserts `negative_balances = 1` and `low_stock_items = 1` in the same response (the bug would have reported 2). No frontend change was needed — both alerts are count-only and the payload shape is unchanged.
 
 **5. Report remarks can fatal on soft-deleted items**
 
