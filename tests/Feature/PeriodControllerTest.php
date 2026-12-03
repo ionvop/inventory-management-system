@@ -8,6 +8,7 @@ use App\Models\Profile;
 use App\Models\Supplier;
 use App\Models\SupplierItem;
 use App\Models\Transaction;
+use App\Services\BalanceService;
 
 /**
  * Create an active supplier item with a contract price in effect.
@@ -216,6 +217,54 @@ test('an administrator can reopen a closed period with a reason', function () {
     expect($log->action)->toBe('reopen');
     expect($log->before['status'])->toBe('closed');
     expect($log->after['status'])->toBe('open');
+});
+
+test('reopening a period deletes its frozen snapshots', function () {
+    $admin = Profile::factory()->administrator()->create();
+    $period = Period::factory()->create(['year' => 2026, 'month' => 1]);
+    $supplierItem = periodSupplierItem();
+
+    recordMovement($period, $supplierItem, $admin, 'received', 10, 1000);
+
+    $this->withSession(['active_profile_id' => $admin->id])
+        ->post(route('periods.close', $period->id));
+
+    expect(PeriodBalance::query()->count())->toBe(1);
+
+    $this->withSession(['active_profile_id' => $admin->id])
+        ->post(route('periods.reopen', $period->id), [
+            'reopened_reason' => 'Correcting a mis-keyed receipt.',
+        ])
+        ->assertRedirectBack();
+
+    expect(PeriodBalance::query()->count())->toBe(0);
+
+    $log = AuditLog::query()->where('action', 'reopen')->sole();
+    expect($log->after['snapshots_deleted'])->toBe(1);
+});
+
+test('reopening a period carries the corrected balance into the next period', function () {
+    $admin = Profile::factory()->administrator()->create();
+    $january = Period::factory()->create(['year' => 2026, 'month' => 1]);
+    $february = Period::factory()->create(['year' => 2026, 'month' => 2]);
+    $supplierItem = periodSupplierItem();
+
+    recordMovement($january, $supplierItem, $admin, 'received', 10, 1000);
+
+    $this->withSession(['active_profile_id' => $admin->id])
+        ->post(route('periods.close', $january->id));
+
+    expect((new BalanceService)->beginningBalanceFor($supplierItem->id, $february->id)['quantity'])->toBe(10.0);
+
+    $this->withSession(['active_profile_id' => $admin->id])
+        ->post(route('periods.reopen', $january->id), [
+            'reopened_reason' => 'Found a missing write-off.',
+        ]);
+
+    recordMovement($january, $supplierItem, $admin, 'write_off', 3, 300);
+
+    expect((new BalanceService)->beginningBalanceFor($supplierItem->id, $february->id)['quantity'])->toBe(7.0);
+    expect((new BalanceService)->beginningBalanceFor($supplierItem->id, $february->id)['total_cost'])->toBe(700.0);
 });
 
 test('reopening requires a reason', function () {
