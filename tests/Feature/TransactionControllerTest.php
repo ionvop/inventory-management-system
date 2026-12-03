@@ -475,6 +475,20 @@ test('the transaction history is paginated newest first', function () {
         });
 });
 
+test('the transaction history resolves the name of a deleted profile', function () {
+    $actor = Profile::factory()->create(['name' => 'Former Staff']);
+    $staff = Profile::factory()->create();
+    $supplierItem = activeSupplierItem();
+
+    transactionInCurrentPeriod($supplierItem, $actor, 'received', 5);
+    $actor->delete();
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('transactions.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('transactions.data.0.profile_name', 'Former Staff'));
+});
+
 test('an older transaction on a later page can still be reversed', function () {
     $admin = Profile::factory()->administrator()->create();
     $supplierItem = activeSupplierItem();
