@@ -13,6 +13,7 @@ foreach ($group['rows'] as $itemRow) {
 ```
 
 `writeItemRow()` only writes the `U` formula when `$row === $bodyStart`; every other row gets a literal `0`. Consequences:
+
 - Only the **first supplier item** in a group gets an ending balance; all others show `0`.
 - For an item with multiple batches, the formula is `=G6+SUM(I6:I6)…` — it covers only the first batch row, excluding later batches.
 
