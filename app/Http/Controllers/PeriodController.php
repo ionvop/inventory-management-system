@@ -136,17 +136,25 @@ class PeriodController extends Controller
             'closed_by' => $period->closed_by,
         ];
 
-        $period->update([
-            'status' => 'open',
-            'closed_at' => null,
-            'closed_by' => null,
-            'reopened_reason' => $data['reopened_reason'],
-        ]);
+        DB::transaction(function () use ($period, $data, $before) {
+            $period->update([
+                'status' => 'open',
+                'closed_at' => null,
+                'closed_by' => null,
+                'reopened_reason' => $data['reopened_reason'],
+            ]);
 
-        $this->audit->record($period, 'reopen', $before, [
-            'status' => $period->status,
-            'reopened_reason' => $period->reopened_reason,
-        ]);
+            // The frozen snapshot no longer applies once the period is open.
+            // Delete it so the following period's carried-in balance is
+            // recomputed from this period's transactions (FR-6.2c).
+            $snapshotsDeleted = $period->balances()->delete();
+
+            $this->audit->record($period, 'reopen', $before, [
+                'status' => $period->status,
+                'reopened_reason' => $period->reopened_reason,
+                'snapshots_deleted' => $snapshotsDeleted,
+            ]);
+        });
 
         return Redirect::back();
     }
@@ -203,8 +211,19 @@ class PeriodController extends Controller
                 ->pluck('supplier_item_id')
             : collect();
 
+        // A reopened previous period has no snapshot, but its items still
+        // carry a live balance. Include anything that moved there so those
+        // items are not dropped from the next close's snapshot.
+        $previousActivity = $previous instanceof Period && $previous->status === 'open'
+            ? Transaction::query()
+                ->where('period_id', $previous->id)
+                ->distinct()
+                ->pluck('supplier_item_id')
+            : collect();
+
         return $withActivity
             ->merge($carriedForward)
+            ->merge($previousActivity)
             ->unique()
             ->map(fn ($id) => (int) $id)
             ->values()
