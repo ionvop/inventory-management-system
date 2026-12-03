@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\Bid;
 use App\Models\Item;
 use App\Models\Profile;
 use App\Models\Supplier;
+use App\Models\Ward;
 
 test('an administrator can view the audit log', function () {
     $admin = Profile::factory()->administrator()->create();
@@ -77,6 +79,32 @@ test('the audit log can be filtered by record type', function () {
     $response->assertInertia(function ($page) {
         $page->has('logs.data', 1);
         $page->where('logs.data.0.record_type', 'Item');
+    });
+});
+
+test('the audit log can be filtered by Ward and Bid record types', function () {
+    $admin = Profile::factory()->administrator()->create();
+
+    AuditLog::factory()->create(['auditable_type' => Ward::class]);
+    AuditLog::factory()->create(['auditable_type' => Bid::class]);
+    AuditLog::factory()->create(['auditable_type' => Supplier::class]);
+
+    $response = $this->withSession(['active_profile_id' => $admin->id])
+        ->get(route('audit-logs.index', ['type' => 'Ward']));
+
+    $response->assertInertia(function ($page) {
+        $page->has('logs.data', 1);
+        $page->where('logs.data.0.record_type', 'Ward');
+        $page->where('logs.data.0.record_type_label', 'Ward');
+    });
+
+    $response = $this->withSession(['active_profile_id' => $admin->id])
+        ->get(route('audit-logs.index', ['type' => 'Bid']));
+
+    $response->assertInertia(function ($page) {
+        $page->has('logs.data', 1);
+        $page->where('logs.data.0.record_type', 'Bid');
+        $page->where('logs.data.0.record_type_label', 'Bid');
     });
 });
 
@@ -165,7 +193,7 @@ test('the audit log lists the available filter options', function () {
         ->get(route('audit-logs.index'));
 
     $response->assertInertia(function ($page) {
-        $page->has('filterOptions.recordTypes', 8);
+        $page->has('filterOptions.recordTypes', 10);
         $page->has('filterOptions.actions', 2);
     });
 });
