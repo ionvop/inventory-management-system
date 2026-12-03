@@ -1,6 +1,6 @@
 ## High severity
 
-**1. Excel/PDF export writes the ending-balance formula for only one row per supplier**
+**1. Excel/PDF export writes the ending-balance formula for only one row per supplier — FIXED 2026-12-03**
 
 In `ReportExcelExporter.php`, `build()` sets `$bodyStart` once per **supplier group** and passes it to every `writeItemRow()` call:
 
@@ -18,6 +18,8 @@ foreach ($group['rows'] as $itemRow) {
 - For an item with multiple batches, the formula is `=G6+SUM(I6:I6)…` — it covers only the first batch row, excluding later batches.
 
 The existing test in `ReportExportTest.php` actually enshrines this (`expect($sheet->getCell('U7')->getValue())->toBe(0)`), so it wouldn't catch the multi-item case. The fix needs a per-item `bodyStart`/`bodyEnd` passed to `writeItemRow()`, plus a test with two items under one supplier and a multi-batch item.
+
+Fix: `ReportExcelExporter::build()` now precomputes a per-item `[start, end]` sheet-row range keyed by `supplier_item_id` (rows for one item are contiguous by construction in `ReportService::detailedRows()`) and passes it to `writeItemRow()` as `$itemStart`/`$itemEnd`. The `U` formula on each item's first row now spans all of that item's batch rows (`SUM(I{start}:I{end})` etc.), while later batch rows still show `0`. The group-level `$bodyStart` is retained solely for `writeSubtotal()`, which must still sum the whole supplier group. `ReportPdfExporter` inherits the fix because it renders the exact workbook from `ReportExcelExporter::build()`. `ReportExportTest.php` now asserts the multi-batch formula spans both batch rows (`=G6+SUM(I6:I7)`, `-SUM(Q6:Q7)`) and adds a regression test with two items under one supplier asserting both item rows carry their own ending-balance formula and the subtotal still sums the group. No frontend change.
 
 **2. "Reset all settings" is likely blocked in production — FIXED 2026-12-03**
 
