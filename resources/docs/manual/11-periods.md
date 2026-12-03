@@ -78,6 +78,8 @@ The period returns to **Open** and can accept transactions again. The reason is
 recorded in the audit log.
 
 > **Caution:** Reopening changes figures that may already have been reported.
+> The frozen snapshot is discarded, so the next month's beginning balance is
+> recalculated from the reopened month's transactions until it is closed again.
 > Always give a clear reason.
 
 ---
