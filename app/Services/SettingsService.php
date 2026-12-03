@@ -232,10 +232,17 @@ class SettingsService
 
     /**
      * Clear every override so the configured defaults apply again.
+     *
+     * The delete is deliberately constrained to the known setting keys: an
+     * unfiltered delete is rejected by DB::prohibitDestructiveCommands() in
+     * production. Rows with unknown keys are left untouched, consistent with
+     * reset() and the controller's audit loop, which only handle definitions.
      */
     public function resetAll(): void
     {
-        Setting::query()->delete();
+        Setting::query()
+            ->whereIn('key', array_keys(static::DEFINITIONS))
+            ->delete();
 
         foreach ($this->defaults() as $key => $value) {
             $this->apply($key, $value);
