@@ -139,9 +139,37 @@ test('the exported sheet writes one row per batch with live formulas', function 
     expect($sheet->getCell('H6')->getValue())->toBe('=F6*G6');
     expect($sheet->getCell('P7')->getValue())->toBe('=F7*O7');
 
-    // The ending balance is item-level, so only the first batch row carries it.
-    expect($sheet->getCell('U6')->getValue())->toContain('=G6+SUM(I6:I6)');
+    // The ending balance is item-level, so only the first batch row carries it,
+    // but its formula spans every batch row of the item.
+    expect($sheet->getCell('U6')->getValue())->toContain('=G6+SUM(I6:I7)');
+    expect($sheet->getCell('U6')->getValue())->toContain('-SUM(Q6:Q7)');
     expect($sheet->getCell('U7')->getValue())->toBe(0);
+});
+
+test('the exported sheet writes an ending balance for every item under a supplier', function () {
+    $supervisor = Profile::factory()->supervisor()->create();
+    $period = Period::factory()->create(['year' => 2026, 'month' => 7]);
+
+    $supplier = Supplier::factory()->create(['name' => 'Acme Nutrition']);
+    $firstItem = Item::factory()->create(['code' => 'AAA-1']);
+    $secondItem = Item::factory()->create(['code' => 'BBB-2']);
+    $first = exportSupplierItem(['supplier_id' => $supplier->id, 'item_id' => $firstItem->id]);
+    $second = exportSupplierItem(['supplier_id' => $supplier->id, 'item_id' => $secondItem->id]);
+
+    exportMovement($period, $first, $supervisor, 'received', 10, 1000);
+    exportMovement($period, $second, $supervisor, 'received', 4, 400);
+
+    $sheet = exportWorkbook($supervisor, $period)->getActiveSheet();
+
+    // Each item is a single row, so each gets its own ending-balance formula.
+    expect($sheet->getCell('A6')->getValue())->toBe('AAA-1');
+    expect($sheet->getCell('A7')->getValue())->toBe('BBB-2');
+    expect($sheet->getCell('U6')->getValue())->toContain('=G6+SUM(I6:I6)');
+    expect($sheet->getCell('U7')->getValue())->toContain('=G7+SUM(I7:I7)');
+    expect($sheet->getCell('U7')->getValue())->not->toBe(0);
+
+    // The supplier subtotal still sums the whole group.
+    expect($sheet->getCell('U8')->getValue())->toBe('=SUM(U6:U7)');
 });
 
 test('the exported sheet subtotals each supplier and writes a grand total', function () {
