@@ -143,6 +143,33 @@ test('a closed period reads its frozen snapshot for beginning and ending', funct
         });
 });
 
+test('an item carried from a reopened period still appears in the next open period report', function () {
+    $supervisor = Profile::factory()->supervisor()->create();
+    $january = Period::factory()->create(['year' => 2026, 'month' => 1]);
+    $february = Period::factory()->create(['year' => 2026, 'month' => 2]);
+    $supplierItem = reportSupplierItem();
+
+    reportMovement($january, $supplierItem, $supervisor, 'received', 10, 1000);
+
+    $this->withSession(['active_profile_id' => $supervisor->id])
+        ->post(route('periods.close', $january->id));
+
+    $admin = Profile::factory()->administrator()->create();
+    $this->withSession(['active_profile_id' => $admin->id])
+        ->post(route('periods.reopen', $january->id), [
+            'reopened_reason' => 'Correcting a mis-keyed receipt.',
+        ]);
+
+    expect(PeriodBalance::query()->count())->toBe(0);
+
+    $this->withSession(['active_profile_id' => $supervisor->id])
+        ->get(route('reports.index', ['period_id' => $february->id]))
+        ->assertInertia(function ($page) {
+            $page->where('report.groups.0.rows.0.beginning.quantity', 10);
+            $page->where('report.groups.0.rows.0.ending.quantity', 10);
+        });
+});
+
 test('a reversal nets to zero within its movement column', function () {
     $supervisor = Profile::factory()->supervisor()->create();
     $period = Period::factory()->create(['year' => 2026, 'month' => 1]);
