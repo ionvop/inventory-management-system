@@ -479,7 +479,7 @@ class ReportExcelExporter
             return null;
         }
 
-        return Profile::query()->find($period->closed_by)?->name;
+        return Profile::withTrashed()->find($period->closed_by)?->name;
     }
 
     /**
