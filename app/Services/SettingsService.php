@@ -49,7 +49,7 @@ class SettingsService
             'config_key' => 'inventory.near_expiry_days',
             'min' => 0,
             'unit' => 'days',
-            'help' => 'A batch is flagged as near expiry this many days before its expiration date (FR-3.2).',
+            'help' => 'A batch is flagged as near expiry this many days before its expiration date.',
         ],
         'low_stock_threshold' => [
             'label' => 'Low-stock threshold',
@@ -57,7 +57,7 @@ class SettingsService
             'config_key' => 'inventory.low_stock_threshold',
             'min' => 0,
             'unit' => 'units',
-            'help' => 'An active supplier item at or below this running quantity is surfaced as low stock on the dashboard (FR-5.2).',
+            'help' => 'An active supplier item at or below this running quantity is surfaced as low stock on the dashboard.',
         ],
         'bid_reorder_threshold' => [
             'label' => 'Bid reorder threshold',
