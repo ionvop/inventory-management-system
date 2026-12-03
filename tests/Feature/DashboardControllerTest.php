@@ -162,6 +162,23 @@ test('the dashboard counts low-stock items but ignores never-stocked ones', func
         ->assertInertia(fn ($page) => $page->where('alerts.low_stock_items', 1));
 });
 
+test('a negative balance is not double-counted as low stock', function () {
+    $staff = Profile::factory()->create();
+    $period = Period::factory()->create();
+
+    $negative = dashboardSupplierItem();
+    dashboardMovement($period, $negative, $staff, 'consumption', 5);
+
+    $low = dashboardSupplierItem();
+    dashboardMovement($period, $low, $staff, 'received', 5);
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('alerts.negative_balances', 1)
+            ->where('alerts.low_stock_items', 1));
+});
+
 test('the dashboard counts open periods whose month has ended', function () {
     $supervisor = Profile::factory()->supervisor()->create();
 
