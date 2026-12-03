@@ -521,7 +521,7 @@ class ReportService
             $item = $transaction->supplierItem?->item;
             $supplier = $transaction->supplierItem?->supplier;
 
-            $label = $item->description;
+            $label = $item->description ?? 'Unknown item';
             $quantity = (float) $transaction->quantity;
             $batch = $transaction->batch?->batch_number;
 
@@ -554,7 +554,7 @@ class ReportService
             }
 
             $item = $batch->supplierItem?->item;
-            $label = $item->description;
+            $label = $item->description ?? 'Unknown item';
 
             $remarks[] = match ($status) {
                 Batch::STATUS_EXPIRED => sprintf(
