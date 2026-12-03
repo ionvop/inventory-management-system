@@ -63,24 +63,35 @@ class TransactionController extends Controller
     {
         $period = $this->currentPeriod();
 
+        $lowStockThreshold = (float) config('inventory.low_stock_threshold');
+
         $supplierItems = SupplierItem::query()
             ->with(['supplier', 'item'])
+            ->withCount('transactions')
             ->active()
             ->orderBy('id')
             ->get();
 
         return Inertia::render('Transactions', [
-            'supplierItems' => $supplierItems->map(fn ($supplierItem) => [
-                'id' => $supplierItem->id,
-                'supplier_name' => $supplierItem->supplier?->name,
-                'item_code' => $supplierItem->item?->code,
-                'item_description' => $supplierItem->item?->description,
-                'unit' => $supplierItem->item?->unit,
-                'price' => $supplierItem->price,
-                'balance' => $period
+            'supplierItems' => $supplierItems->map(function ($supplierItem) use ($period, $lowStockThreshold): array {
+                $balance = $period
                     ? $this->balances->balanceFor($supplierItem->id, $period->id)
-                    : ['quantity' => 0.0, 'total_cost' => 0.0],
-            ]),
+                    : ['quantity' => 0.0, 'total_cost' => 0.0];
+
+                return [
+                    'id' => $supplierItem->id,
+                    'supplier_name' => $supplierItem->supplier?->name,
+                    'item_code' => $supplierItem->item?->code,
+                    'item_description' => $supplierItem->item?->description,
+                    'unit' => $supplierItem->item?->unit,
+                    'price' => $supplierItem->price,
+                    'balance' => $balance,
+                    'is_low_stock' => $period instanceof Period
+                        && $supplierItem->transactions_count > 0
+                        && $balance['quantity'] >= 0
+                        && $balance['quantity'] <= $lowStockThreshold,
+                ];
+            }),
             'wards' => Ward::query()
                 ->where('active', true)
                 ->orderBy('name')
