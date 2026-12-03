@@ -406,7 +406,7 @@ class TransactionController extends Controller
     protected function transactions(): LengthAwarePaginator
     {
         return Transaction::query()
-            ->with(['supplierItem.supplier', 'supplierItem.item', 'profile', 'ward', 'reversedBy'])
+            ->with(['supplierItem.supplier', 'supplierItem.item', 'profile' => fn ($query) => $query->withTrashed(), 'ward', 'reversedBy'])
             ->orderByDesc('id')
             ->paginate(static::PER_PAGE)
             ->withQueryString()
