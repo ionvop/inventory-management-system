@@ -26,9 +26,11 @@ Fix: `resetAll()` now deletes with `whereIn('key', array_keys(static::DEFINITION
 
 ## Medium severity
 
-**3. Audit-log record-type filter omits `Ward` and `Bid`**
+**3. Audit-log record-type filter omits `Ward` and `Bid` — FIXED 2026-12-03**
 
-`app/Http/Controllers/AuditLogController.php::RECORD_TYPES` lists 8 types but not `App\Models\Ward` or `App\Models\Bid`, even though `WardController` and `BidController` both write audit rows. Those audits can't be selected in the filter dropdown. Adding them also requires bumping the count asserted in `AuditLogControllerTest.php` (currently 8).
+`app/Http/Controllers/AuditLogController.php::RECORD_TYPES` listed 8 types but not `App\Models\Ward` or `App\Models\Bid`, even though `WardController` and `BidController` both write audit rows. Those audits couldn't be selected in the filter dropdown, and a `?type=Ward` / `?type=Bid` query was silently ignored because the short name failed the `isset()` guard in `query()`.
+
+Fix: `RECORD_TYPES` and `RECORD_TYPE_LABELS` now include `Ward` and `Bid`, mapped to `App\Models\Ward` and `App\Models\Bid` (identity labels). The dropdown is generated from these constants, so no frontend change was needed. The `filterOptions.recordTypes` count assertion in `AuditLogControllerTest.php` was bumped from 8 to 10, and a regression test verifies that filtering by `Ward` and `Bid` returns only the matching audit rows.
 
 **4. Low-stock alert double-counts negative balances**
 
