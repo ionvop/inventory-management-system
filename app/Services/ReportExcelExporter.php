@@ -138,8 +138,31 @@ class ReportExcelExporter
 
             $bodyStart = $row;
 
+            // Rows for one supplier item are contiguous (ReportService::detailedRows).
+            // Precompute each item's [start, end] sheet rows before writing, because
+            // the U formula on the first row needs to span all of that item's batches.
+            $itemRanges = [];
+            $currentItemId = null;
+            $itemStart = $row;
+            $cursor = $row;
+
             foreach ($group['rows'] as $itemRow) {
-                $this->writeItemRow($sheet, $row, $itemRow, $bodyStart);
+                if ($currentItemId !== null && $itemRow['supplier_item_id'] !== $currentItemId) {
+                    $itemRanges[$currentItemId] = [$itemStart, $cursor - 1];
+                    $itemStart = $cursor;
+                }
+
+                $currentItemId = $itemRow['supplier_item_id'];
+                $cursor++;
+            }
+
+            if ($currentItemId !== null) {
+                $itemRanges[$currentItemId] = [$itemStart, $cursor - 1];
+            }
+
+            foreach ($group['rows'] as $itemRow) {
+                [$itemStart, $itemEnd] = $itemRanges[$itemRow['supplier_item_id']];
+                $this->writeItemRow($sheet, $row, $itemRow, $itemStart, $itemEnd);
                 $row++;
             }
 
@@ -325,8 +348,13 @@ class ReportExcelExporter
      *
      * @param  array<string, mixed>  $item
      */
-    protected function writeItemRow(Worksheet $sheet, int $row, array $item, int $bodyStart): void
-    {
+    protected function writeItemRow(
+        Worksheet $sheet,
+        int $row,
+        array $item,
+        int $itemStart,
+        int $itemEnd,
+    ): void {
         $this->styleBodyRow($sheet, $row);
 
         $sheet->setCellValue("A{$row}", $item['item_code']);
@@ -364,12 +392,12 @@ class ReportExcelExporter
 
         // The ending balance is item-level, so the first batch row of a
         // supplier item sums every batch row's movements; later rows show zero.
-        if ($row === $bodyStart) {
+        if ($row === $itemStart) {
             $sheet->setCellValue(
                 "U{$row}",
-                "=G{$row}+SUM(I{$bodyStart}:I{$row})+SUM(K{$bodyStart}:K{$row})"
-                ."-SUM(M{$bodyStart}:M{$row})-SUM(O{$bodyStart}:O{$row})"
-                ."-SUM(Q{$bodyStart}:Q{$row})-SUM(S{$bodyStart}:S{$row})",
+                "=G{$row}+SUM(I{$itemStart}:I{$itemEnd})+SUM(K{$itemStart}:K{$itemEnd})"
+                ."-SUM(M{$itemStart}:M{$itemEnd})-SUM(O{$itemStart}:O{$itemEnd})"
+                ."-SUM(Q{$itemStart}:Q{$itemEnd})-SUM(S{$itemStart}:S{$itemEnd})",
             );
         } else {
             $sheet->setCellValue("U{$row}", 0);
