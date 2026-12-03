@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Batch;
+use App\Models\Bid;
 use App\Models\Item;
 use App\Models\Period;
 use App\Models\Profile;
@@ -11,6 +12,7 @@ use App\Models\Setting;
 use App\Models\Supplier;
 use App\Models\SupplierItem;
 use App\Models\Transaction;
+use App\Models\Ward;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Request;
@@ -51,6 +53,8 @@ class AuditLogController extends Controller
         'Transaction' => Transaction::class,
         'Period' => Period::class,
         'Setting' => Setting::class,
+        'Ward' => Ward::class,
+        'Bid' => Bid::class,
     ];
 
     /**
@@ -67,6 +71,8 @@ class AuditLogController extends Controller
         'Transaction' => 'Transaction',
         'Period' => 'Period',
         'Setting' => 'Setting',
+        'Ward' => 'Ward',
+        'Bid' => 'Bid',
     ];
 
     /**
