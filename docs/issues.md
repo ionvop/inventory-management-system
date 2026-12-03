@@ -1,0 +1,64 @@
+## High severity
+
+**1. Excel/PDF export writes the ending-balance formula for only one row per supplier**
+
+In `ReportExcelExporter.php`, `build()` sets `$bodyStart` once per **supplier group** and passes it to every `writeItemRow()` call:
+
+```php
+$bodyStart = $row;
+foreach ($group['rows'] as $itemRow) {
+    $this->writeItemRow($sheet, $row, $itemRow, $bodyStart);
+    $row++;
+}
+```
+
+`writeItemRow()` only writes the `U` formula when `$row === $bodyStart`; every other row gets a literal `0`. Consequences:
+- Only the **first supplier item** in a group gets an ending balance; all others show `0`.
+- For an item with multiple batches, the formula is `=G6+SUM(I6:I6)…` — it covers only the first batch row, excluding later batches.
+
+The existing test in `ReportExportTest.php` actually enshrines this (`expect($sheet->getCell('U7')->getValue())->toBe(0)`), so it wouldn't catch the multi-item case. The fix needs a per-item `bodyStart`/`bodyEnd` passed to `writeItemRow()`, plus a test with two items under one supplier and a multi-batch item.
+
+**2. "Reset all settings" is likely blocked in production**
+
+`app/Services/SettingsService.php::resetAll()` calls `Setting::query()->delete()` with no `WHERE` clause. `AppServiceProvider::configureDefaults()` enables `DB::prohibitDestructiveCommands()` in production, which rejects exactly that shape of query. `reset($key)` uses a `where()` and is fine. This path should use a constrained delete (e.g. `whereKey(...)` over the known keys) or an explicit chunked delete.
+
+## Medium severity
+
+**3. Audit-log record-type filter omits `Ward` and `Bid`**
+
+`app/Http/Controllers/AuditLogController.php::RECORD_TYPES` lists 8 types but not `App\Models\Ward` or `App\Models\Bid`, even though `WardController` and `BidController` both write audit rows. Those audits can't be selected in the filter dropdown. Adding them also requires bumping the count asserted in `AuditLogControllerTest.php` (currently 8).
+
+**4. Low-stock alert double-counts negative balances**
+
+`app/Services/DashboardService.php::lowStockItems()` filters on `$balance['quantity'] <= $threshold` with no lower bound. `TransactionController::index()` uses `>= 0 && <= $threshold`. So an item with a negative balance is reported under both `negative_balances` and `low_stock_items` on the dashboard, while the Transactions page doesn't call it low stock. Align the two predicates.
+
+**5. Report remarks can fatal on soft-deleted items**
+
+`app/Services/ReportService.php::remarks()` does `$item = $transaction->supplierItem?->item; $label = $item->description;` and the same in the batch loop. `Item` uses `SoftDeletes` and `ItemController::destroy()` has no transaction guard, so soft-deleting an item with history makes `/reports` and both exports throw a 500. Use `$item?->description ?? 'Unknown item'` (or eager-load `withTrashed()`).
+
+**6. Soft-deleted profiles lose their name outside the audit log**
+
+`AuditLogController` and `PeriodController::closerName()` correctly use `withTrashed()`, but `TransactionController::transactions()`, `DashboardService::recentTransactions()`, `StockController::ledger()`, and `ReportExcelExporter::preparedBy()` use plain relations/`find()`. After a profile is soft-deleted, historical rows show a blank actor/preparer. Worth applying the same `withTrashed()` treatment consistently.
+
+**7. Reopening a period leaves stale snapshots**
+
+`PeriodController::reopen()` clears `status`/`closed_at`/`closed_by` but leaves the `period_balances` rows intact. `BalanceService::beginningBalanceFor()` for the following period reads the previous period's snapshot, so the next period's carried-in balance stays at the pre-reopen value until the period is closed again. Consider deleting or invalidating the snapshot on reopen.
+
+**8. N+1 balance queries**
+
+`BalanceService::negativeBalances()`, `DashboardService::summary()`/`lowStockItems()`, and `TransactionController::index()` each call `balanceFor()` in a loop, and each `balanceFor()` issues a `Period::find()`, a `previous()` query, a `PeriodBalance` query, and a `Transaction` query. This scales poorly with catalog size. A batched variant (load all transactions/snapshots for the period in two queries, then fold in memory) would help.
+
+**9. Exported cost columns use the current contract price, not the snapshotted cost**
+
+`ReportExcelExporter::writeItemRow()` writes `=F*G`, `=F*I`, etc., where `F` is the supplier item's current `price`. Transactions snapshot `unit_cost`/`total_cost` at recording time, and `ReportService` sums those snapshots. After a price change, the Excel/PDF figures diverge from the on-screen report and from `BalanceService`. This is documented as a deliberate spec deviation, but it's a real reconciliation risk worth confirming with the department.
+
+## Low severity / consistency
+
+- `app/Models/Batch.php::scopeExpiringWithin()` doesn't exclude `damaged`, unlike `nearExpiry()` and `expired()`. The scope appears unused, so this is latent.
+- `app/Services/ManualService.php::html()` documents "empty string for unknown slug," but `resolve()` falls back to the first section, so an unknown slug renders that section. Not a security issue (only known slugs are read), just a doc/behavior mismatch.
+- `app/Http/Controllers/ItemController.php::rules()` has no `unique` rule on `code`, and the migration has no unique index — duplicate item codes are possible despite being used as identifiers in reports and stock links.
+- `app/Services/SettingsService.php::set()` indexes `DEFINITIONS[$key]` without a `has()` guard; safe today because `SettingController` only iterates definitions, but fragile for other callers.
+- `app/Http/Controllers/TransactionController.php::store()` validates `exists:wards,id` but not `active`, so an inactive ward can be attached even though the form only offers active ones.
+- `app/Services/BidService.php::rows()` dedupes active supplier items with `unique()` after `orderBy('id')`, so it displays the oldest active row's price rather than `SupplierItem::currentFor()`.
+
+One note on process: the repository memory files are somewhat behind the current code (e.g. `DashboardService::consumptionLast30Days()` and `config('inventory.consumption_window_days')` aren't recorded). If you want, I can update those notes — but that would require write access, which I don't have in this mode.
