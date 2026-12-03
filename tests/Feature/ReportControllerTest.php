@@ -257,3 +257,28 @@ test('a period with no write-offs or flagged batches has no remarks', function (
         ->get(route('reports.index'))
         ->assertInertia(fn ($page) => $page->has('report.remarks', 0));
 });
+
+test('remarks tolerate soft-deleted items', function () {
+    $supervisor = Profile::factory()->supervisor()->create();
+    $period = Period::factory()->create(['year' => 2026, 'month' => 1]);
+    $supplierItem = reportSupplierItem();
+
+    // Soft-deleting an item with history is allowed; the report must not fatal.
+    $supplierItem->item->delete();
+
+    reportMovement($period, $supplierItem, $supervisor, 'write_off', 3, 300);
+    Batch::factory()->create([
+        'supplier_item_id' => $supplierItem->id,
+        'batch_number' => 'EXPIRED-DELETED',
+        'expiration_date' => now()->subDays(5)->toDateString(),
+    ]);
+
+    $this->withSession(['active_profile_id' => $supervisor->id])
+        ->get(route('reports.index'))
+        ->assertOk()
+        ->assertInertia(function ($page) {
+            $page->has('report.remarks', 2);
+            $page->where('report.remarks.0', fn (string $remark): bool => str_contains($remark, 'Write-off: 3 of Unknown item'));
+            $page->where('report.remarks.1', fn (string $remark): bool => str_contains($remark, 'Expired for pull-out: Unknown item'));
+        });
+});
