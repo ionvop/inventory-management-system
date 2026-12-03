@@ -14,11 +14,11 @@ restricted to **administrators** and every change is recorded on the audit trail
 
 ## The tunable thresholds
 
-| Setting                   | Default | What it controls                                                                             |
-| ------------------------- | ------- | -------------------------------------------------------------------------------------------- |
-| **Near-expiry window**    | 90 days | A batch is flagged as near expiry this many days before its expiration date.                 |
-| **Low-stock threshold**   | 10      | An active supplier item at or below this running quantity is surfaced as low stock.          |
-| **Bid reorder threshold** | 1,000   | A bid with this much or less remaining is flagged as needing a new bid.                      |
+| Setting                   | Default | What it controls                                                                    |
+| ------------------------- | ------- | ----------------------------------------------------------------------------------- |
+| **Near-expiry window**    | 90 days | A batch is flagged as near expiry this many days before its expiration date.        |
+| **Low-stock threshold**   | 10      | An active supplier item at or below this running quantity is surfaced as low stock. |
+| **Bid reorder threshold** | 1,000   | A bid with this much or less remaining is flagged as needing a new bid.             |
 
 ---
 
