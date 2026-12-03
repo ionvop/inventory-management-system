@@ -79,6 +79,31 @@ test('a staff profile can view the stock ledger with a running balance', functio
     });
 });
 
+test('the stock ledger resolves the name of a deleted profile', function () {
+    $actor = Profile::factory()->create(['name' => 'Former Staff']);
+    $staff = Profile::factory()->create();
+    $supplierItem = stockSupplierItem();
+    $period = currentStockPeriod();
+
+    Transaction::factory()->create([
+        'period_id' => $period->id,
+        'supplier_item_id' => $supplierItem->id,
+        'type' => 'received',
+        'quantity' => 5,
+        'unit_cost' => 100,
+        'total_cost' => 500,
+        'transaction_date' => now()->startOfMonth()->toDateString(),
+        'profile_id' => $actor->id,
+    ]);
+
+    $actor->delete();
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('stock.show', $supplierItem->id))
+        ->assertInertia(fn ($page) => $page
+            ->where('transactions.0.profile_name', 'Former Staff'));
+});
+
 test('the beginning balance carries forward from the previous closed period', function () {
     $staff = Profile::factory()->create();
     $supplierItem = stockSupplierItem();
