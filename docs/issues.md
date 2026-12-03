@@ -18,9 +18,11 @@ foreach ($group['rows'] as $itemRow) {
 
 The existing test in `ReportExportTest.php` actually enshrines this (`expect($sheet->getCell('U7')->getValue())->toBe(0)`), so it wouldn't catch the multi-item case. The fix needs a per-item `bodyStart`/`bodyEnd` passed to `writeItemRow()`, plus a test with two items under one supplier and a multi-batch item.
 
-**2. "Reset all settings" is likely blocked in production**
+**2. "Reset all settings" is likely blocked in production — FIXED 2026-12-03**
 
-`app/Services/SettingsService.php::resetAll()` calls `Setting::query()->delete()` with no `WHERE` clause. `AppServiceProvider::configureDefaults()` enables `DB::prohibitDestructiveCommands()` in production, which rejects exactly that shape of query. `reset($key)` uses a `where()` and is fine. This path should use a constrained delete (e.g. `whereKey(...)` over the known keys) or an explicit chunked delete.
+`app/Services/SettingsService.php::resetAll()` called `Setting::query()->delete()` with no `WHERE` clause. `AppServiceProvider::configureDefaults()` enables `DB::prohibitDestructiveCommands()` in production, which rejects exactly that shape of query. `reset($key)` uses a `where()` and was fine.
+
+Fix: `resetAll()` now deletes with `whereIn('key', array_keys(static::DEFINITIONS))`, so the query is constrained to the known setting keys and is allowed under the production guard. Rows with unknown keys are deliberately left untouched — only definition keys are ever written by the app, and `SettingController::reset()` already skips unknown keys when auditing. A regression test in `SettingControllerTest.php` enables `DB::prohibitDestructiveCommands(true)` and verifies the reset succeeds and restores config defaults.
 
 ## Medium severity
 
