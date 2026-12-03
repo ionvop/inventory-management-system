@@ -92,7 +92,7 @@ class StockController extends Controller
         }
 
         $transactions = Transaction::query()
-            ->with(['profile', 'ward'])
+            ->with(['profile' => fn ($query) => $query->withTrashed(), 'ward'])
             ->where('supplier_item_id', $supplierItemId)
             ->where('period_id', $period->id)
             ->orderBy('transaction_date')
