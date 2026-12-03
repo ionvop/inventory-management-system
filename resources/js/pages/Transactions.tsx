@@ -141,8 +141,8 @@ export default function Transactions({
                                         supplierItem.balance.quantity < 0
                                             ? 'px-4 py-3 font-medium text-destructive'
                                             : supplierItem.is_low_stock
-                                                ? 'px-4 py-3 font-medium text-amber-600 dark:text-amber-400'
-                                                : 'px-4 py-3 text-foreground'
+                                              ? 'px-4 py-3 font-medium text-amber-600 dark:text-amber-400'
+                                              : 'px-4 py-3 text-foreground'
                                     }
                                 >
                                     {supplierItem.balance.quantity}
