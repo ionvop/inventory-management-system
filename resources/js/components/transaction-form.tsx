@@ -12,6 +12,7 @@ export interface SupplierItemOption {
         quantity: number;
         total_cost: number;
     };
+    is_low_stock: boolean;
 }
 
 export interface WardOption {
