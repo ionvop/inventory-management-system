@@ -60,5 +60,3 @@ The existing test in `ReportExportTest.php` actually enshrines this (`expect($sh
 - `app/Services/SettingsService.php::set()` indexes `DEFINITIONS[$key]` without a `has()` guard; safe today because `SettingController` only iterates definitions, but fragile for other callers.
 - `app/Http/Controllers/TransactionController.php::store()` validates `exists:wards,id` but not `active`, so an inactive ward can be attached even though the form only offers active ones.
 - `app/Services/BidService.php::rows()` dedupes active supplier items with `unique()` after `orderBy('id')`, so it displays the oldest active row's price rather than `SupplierItem::currentFor()`.
-
-One note on process: the repository memory files are somewhat behind the current code (e.g. `DashboardService::consumptionLast30Days()` and `config('inventory.consumption_window_days')` aren't recorded). If you want, I can update those notes — but that would require write access, which I don't have in this mode.
