@@ -4,6 +4,7 @@ use App\Models\Batch;
 use App\Models\Profile;
 use App\Models\Setting;
 use App\Services\SettingsService;
+use Illuminate\Support\Facades\DB;
 
 test('an administrator can view the settings screen', function () {
     $admin = Profile::factory()->administrator()->create();
@@ -174,6 +175,23 @@ test('the settings service reports defaults and effective values', function () {
     expect($settings->overrides()['near_expiry_days'])->toBe(45)
         ->and($settings->effective()['near_expiry_days'])->toBe(45)
         ->and($settings->defaults()['near_expiry_days'])->toBe(90);
+});
+
+test('resetting all settings is allowed when destructive commands are prohibited', function () {
+    Setting::factory()->create(['key' => 'near_expiry_days', 'value' => '30']);
+    Setting::factory()->create(['key' => 'low_stock_threshold', 'value' => '5']);
+
+    DB::prohibitDestructiveCommands(true);
+
+    try {
+        app(SettingsService::class)->resetAll();
+    } finally {
+        DB::prohibitDestructiveCommands(false);
+    }
+
+    $this->assertDatabaseCount('settings', 0);
+    expect(config('inventory.near_expiry_days'))->toBe(90)
+        ->and(config('inventory.low_stock_threshold'))->toBe(10.0);
 });
 
 test('a non-administrator cannot view or change settings', function () {
