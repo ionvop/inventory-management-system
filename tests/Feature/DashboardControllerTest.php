@@ -280,6 +280,21 @@ test('the dashboard shows at most ten recent transactions', function () {
         ->assertInertia(fn ($page) => $page->has('recentTransactions', 10));
 });
 
+test('the dashboard resolves the name of a deleted profile in recent transactions', function () {
+    $actor = Profile::factory()->create(['name' => 'Former Staff']);
+    $staff = Profile::factory()->create();
+    $period = Period::factory()->create();
+    $supplierItem = dashboardSupplierItem();
+
+    dashboardMovement($period, $supplierItem, $actor, 'received', 5);
+    $actor->delete();
+
+    $this->withSession(['active_profile_id' => $staff->id])
+        ->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('recentTransactions.0.profile_name', 'Former Staff'));
+});
+
 test('the dashboard summarises consumption within the rolling window only', function () {
     $this->freezeTime();
 
