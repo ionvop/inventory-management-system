@@ -257,7 +257,7 @@ class DashboardService
     protected function recentTransactions(): array
     {
         return Transaction::query()
-            ->with(['supplierItem.supplier', 'supplierItem.item', 'profile', 'ward', 'reversedBy'])
+            ->with(['supplierItem.supplier', 'supplierItem.item', 'profile' => fn ($query) => $query->withTrashed(), 'ward', 'reversedBy'])
             ->orderByDesc('id')
             ->limit(static::RECENT_LIMIT)
             ->get()
