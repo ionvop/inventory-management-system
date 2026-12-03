@@ -38,9 +38,11 @@ Fix: `RECORD_TYPES` and `RECORD_TYPE_LABELS` now include `Ward` and `Bid`, mappe
 
 Fix: `lowStockItems()` now requires `$balance['quantity'] >= 0` as well as `<= $threshold`, matching `TransactionController::index()` exactly. The existing `active()` + `whereHas('transactions')` guards and the effective threshold were already aligned, so no other logic changed; a zero balance is still low stock, and only strictly negative balances are excluded because they have their own alert. A regression test in `DashboardControllerTest.php` creates one negative-balance item and one genuine low-stock item and asserts `negative_balances = 1` and `low_stock_items = 1` in the same response (the bug would have reported 2). No frontend change was needed — both alerts are count-only and the payload shape is unchanged.
 
-**5. Report remarks can fatal on soft-deleted items**
+**5. Report remarks can fatal on soft-deleted items — FIXED 2026-12-03**
 
-`app/Services/ReportService.php::remarks()` does `$item = $transaction->supplierItem?->item; $label = $item->description;` and the same in the batch loop. `Item` uses `SoftDeletes` and `ItemController::destroy()` has no transaction guard, so soft-deleting an item with history makes `/reports` and both exports throw a 500. Use `$item?->description ?? 'Unknown item'` (or eager-load `withTrashed()`).
+`app/Services/ReportService.php::remarks()` did `$item = $transaction->supplierItem?->item; $label = $item->description;` and the same in the batch loop. `Item` uses `SoftDeletes` and `ItemController::destroy()` has no transaction guard, so soft-deleting an item with history makes `/reports` and both exports throw a 500.
+
+Fix: both sites now use `$label = $item->description ?? 'Unknown item';`, so a soft-deleted (or otherwise missing) item renders a generic label instead of fataling. PHP's `??` suppresses the property access when `$item` is null, so no `?->` is needed (PHPStan flags `?->` on the left of `??` as unnecessary). The surrounding `?->` chains for `supplierItem`/`supplier` already handled missing relations, and `build()`/`buildDetailed()` already use `?->` for item fields, so no other report code needed changing. `ItemController::destroy()` is unchanged — soft deletion with history remains allowed and the report now degrades gracefully. A regression test in `ReportControllerTest.php` soft-deletes an item with both a write-off transaction and an expired batch, then asserts `/reports` returns both remarks with `Unknown item` as the label (the bug would have thrown a 500). The Excel and PDF exports call the same `remarks()` method, so they are covered transitively.
 
 **6. Soft-deleted profiles lose their name outside the audit log**
 
